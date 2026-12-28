@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEMFC Digital Twin &amp; Experimental Lab Monitoring Dashboard</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Chart.js Annotation Plugin for Thresholds & Regions -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <!-- Google Font: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        umBlue: '#1B365D',
+                        umGold: '#C5A059',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for clean engineering aesthetic */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Accessible focus ring for keyboard navigation (WCAG 2.2 AA) */
+        button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+            outline: 2px solid #2563eb;
+            outline-offset: 2px;
+        }
+
+        /* Subtle range slider styling */
+        input[type="range"] {
+            accent-color: #1B365D;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container (Timely User Feedback) -->
+    <div id="toast-container" aria-live="polite" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Top Header Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="px-4 lg:px-6 py-3 flex flex-col gap-3">
+            <!-- Row 1: Branding & Status Badges -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-lg bg-umBlue text-white flex items-center justify-center font-bold text-sm tracking-tight shadow-sm shrink-0">
+                        UM
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
+                            <span>Universiti Malaya &bull; Dept. of Electrical Engineering</span>
+                            <span class="hidden sm:inline">&bull; KIE4002 FYP / KIE4032 HCI</span>
+                        </div>
+                        <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                            PEMFC Digital Twin &amp; Experimental Lab Monitoring Dashboard
+                        </h1>
+                    </div>
+                </div>
+
+                <!-- Data Source & Live Timestamp Badges -->
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span id="conn-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium" role="status">
+                        <span class="relative flex h-2 w-2">
+                            <span id="conn-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span id="conn-dot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+                        </span>
+                        <span id="conn-text">Test Rig: Connected</span>
+                    </span>
+                    <span id="data-source-badge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium" title="HCI Transparency Notice: Clearly labels simulated vs uploaded datasets">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        Simulated Dataset (Not Live Rig)
+                    </span>
+                    <div class="hidden md:flex items-center gap-1.5 text-slate-600 font-mono bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+                        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span id="live-timestamp">Updated: --:--:--</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Row 2: Run Selector, CSV Upload, Sample Download, Export CSV -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <div class="flex flex-wrap items-center gap-2">
+                    <label for="run-selector" class="text-xs font-semibold text-slate-600">Test Run:</label>
+                    <select id="run-selector" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 hover:border-slate-400 cursor-pointer">
+                        <option value="run01">Run 01 – Baseline (Optimal 75°C)</option>
+                        <option value="run02">Run 02 – Thermal Spike (&gt;80°C)</option>
+                        <option value="run03">Run 03 – Pressure Drop (&lt;0.12 MPa)</option>
+                    </select>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Hidden file input for CSV Upload -->
+                    <input type="file" id="csv-upload-input" accept=".csv" class="hidden">
+                    <button id="btn-upload-csv" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-colors">
+                        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                        Upload CSV
+                    </button>
+                    <button id="btn-download-sample" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg text-blue-700 hover:bg-blue-50 transition-colors">
+                        Sample CSV
+                    </button>
+                    <button id="btn-export-csv" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-umBlue hover:bg-slate-800 text-white shadow-sm transition-colors">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        Export Data (CSV)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace Content -->
+    <main class="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto space-y-6">
+
+        <!-- KPI Summary Cards Row -->
+        <section aria-label="Key Performance Indicators" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Stack Voltage -->
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm hover:border-slate-300 transition-colors">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Stack Voltage (V<sub>cell</sub>)</span>
+                    <span class="p-1.5 rounded-lg bg-blue-50 text-blue-700">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="kpi-voltage" class="text-2xl font-bold font-mono text-slate-900">0.584</span>
+                    <span class="text-sm font-medium text-slate-500">V</span>
+                </div>
+                <div class="mt-2 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Model Error:</span>
+                    <span id="kpi-error" class="font-mono font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">-2.67%</span>
+                </div>
+            </div>
+
+            <!-- Current Density -->
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm hover:border-slate-300 transition-colors">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Current Density (i)</span>
+                    <span class="p-1.5 rounded-lg bg-indigo-50 text-indigo-700">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="kpi-current" class="text-2xl font-bold font-mono text-slate-900">0.60</span>
+                    <span class="text-sm font-medium text-slate-500">A/cm²</span>
+                </div>
+                <div class="mt-2 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Zone:</span>
+                    <span id="kpi-region" class="font-medium text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">Ohmic Loss Zone</span>
+                </div>
+            </div>
+
+            <!-- Stack Temperature -->
+            <div id="kpi-temp-card" class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm transition-colors">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Stack Temperature</span>
+                    <span class="p-1.5 rounded-lg bg-emerald-50 text-emerald-700">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="kpi-temp" class="text-2xl font-bold font-mono text-slate-900">75</span>
+                    <span class="text-sm font-medium text-slate-500">°C</span>
+                </div>
+                <div class="mt-2 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Safe Limit: 80°C</span>
+                    <span id="kpi-temp-badge" class="font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Optimal</span>
+                </div>
+            </div>
+
+            <!-- H2 Supply Pressure -->
+            <div id="kpi-pressure-card" class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm transition-colors">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">H₂ Supply Pressure</span>
+                    <span class="p-1.5 rounded-lg bg-sky-50 text-sky-700">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="kpi-pressure" class="text-2xl font-bold font-mono text-slate-900">0.16</span>
+                    <span class="text-sm font-medium text-slate-500">MPa</span>
+                </div>
+                <div class="mt-2 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Min Safe: 0.12 MPa</span>
+                    <span id="kpi-pressure-badge" class="font-medium text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded">Nominal</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Responsive Grid (lg:grid-cols-3) -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+
+            <!-- LEFT COLUMN (lg:col-span-2): Charts -->
+            <div class="lg:col-span-2 space-y-6">
+
+                <!-- 1. I-V Polarization Curve Comparison -->
+                <section id="section-polarization" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900">I-V Polarization Curve Comparison</h2>
+                            <p class="text-xs text-slate-500">Physical Experimental Measurements vs. Harprit (2025) Simulink Model</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 text-xs">
+                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 font-medium cursor-pointer select-none">
+                                <input id="toggle-sim-overlay" type="checkbox" checked class="rounded border-amber-400 text-amber-600 focus:ring-amber-500">
+                                Harprit (2025) Overlay
+                            </label>
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-800 font-medium">
+                                <span class="w-2 h-2 rounded-full bg-blue-700"></span>
+                                Experimental
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Target Current Density Interpolated Readout Bar -->
+                    <div class="mb-4 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div class="flex items-center gap-2">
+                            <span class="font-semibold text-slate-700">Target i:</span>
+                            <input id="target-i-slider" type="range" min="0.0" max="1.2" step="0.02" value="0.60" class="w-28 sm:w-36 cursor-pointer" aria-label="Target Current Density Slider">
+                            <span id="target-i-badge" class="font-mono font-semibold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-300">0.60 A/cm²</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 font-mono">
+                            <span>Exp V: <strong id="interp-exp" class="text-blue-700">0.584 V</strong></span>
+                            <span>Sim V: <strong id="interp-sim" class="text-amber-700">0.600 V</strong></span>
+                            <span>Error: <strong id="interp-err" class="text-red-600">-2.67%</strong></span>
+                        </div>
+                    </div>
+
+                    <!-- Chart Container -->
+                    <div class="relative w-full h-72 sm:h-80">
+                        <canvas id="polarizationChart" aria-label="I-V Polarization Curve Chart"></canvas>
+                    </div>
+
+                    <!-- Polarization Zone Legend -->
+                    <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-600">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                            <span><strong>Activation:</strong> 0.0 – 0.2 A/cm²</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            <span><strong>Ohmic:</strong> 0.2 – 0.8 A/cm²</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                            <span><strong>Concentration:</strong> 0.8 – 1.2 A/cm²</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. Transient Response Monitoring -->
+                <section id="section-transient" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900">Transient Response Monitoring</h2>
+                            <p class="text-xs text-slate-500">Stack Temperature (°C), Mass Flow Rate (L/min), &amp; Manifold Pressure (MPa)</p>
+                        </div>
+                        <!-- Replay Mode & Highlight Controls -->
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <div class="inline-flex rounded-lg border border-slate-200 overflow-hidden bg-slate-50">
+                                <button id="btn-replay-play" type="button" class="px-2.5 py-1.5 font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors flex items-center gap-1">
+                                    &#9654; Play
+                                </button>
+                                <button id="btn-replay-pause" type="button" class="px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-200 border-l border-slate-200 transition-colors">
+                                    &#10074;&#10074; Pause
+                                </button>
+                                <button id="btn-replay-reset" type="button" class="px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-200 border-l border-slate-200 transition-colors">
+                                    Reset
+                                </button>
+                            </div>
+                            <button id="btn-clear-highlight" type="button" class="px-2.5 py-1.5 font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition-colors">
+                                Clear Highlight
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="relative w-full h-72">
+                        <canvas id="transientChart" aria-label="Transient Monitoring Time-Series Chart"></canvas>
+                    </div>
+                </section>
+
+            </div>
+
+            <!-- RIGHT COLUMN (lg:col-span-1): Stacked Cards (Anomaly Alerts + System Controls) -->
+            <div class="lg:col-span-1 space-y-6">
+
+                <!-- A) Anomaly Alerts Card (properly contained flex-col overflow-hidden) -->
+                <aside id="section-alerts" class="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden max-h-[380px]">
+                    <div class="p-4 border-b border-slate-200 shrink-0">
+                        <div class="flex items-center justify-between mb-2.5">
+                            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                                Anomaly Alerts
+                                <span id="alert-count-badge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-700">1 Active</span>
+                            </h2>
+                        </div>
+                        <div class="relative">
+                            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                            <input id="alert-search" type="text" placeholder="Search alerts (e.g., thermal, pressure)..." class="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:border-blue-500 transition-colors">
+                        </div>
+                    </div>
+
+                    <!-- Scrollable Alert List -->
+                    <div id="alert-list" class="p-3 space-y-2 overflow-y-auto flex-1">
+                        <!-- Dynamically rendered via JS -->
+                    </div>
+
+                    <div class="px-3 py-2 border-t border-slate-100 bg-slate-50 text-[11px] text-slate-500 text-center shrink-0">
+                        Click any alert to highlight the anomaly window on the Transient Chart.
+                    </div>
+                </aside>
+
+                <!-- B) RESTORED System Controls Card -->
+                <section id="section-controls" aria-label="System Controls" class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <svg class="w-4 h-4 text-umBlue" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                            System Controls
+                        </h2>
+                        <button id="btn-reset-controls" type="button" class="text-xs font-medium text-blue-700 hover:text-blue-900 hover:underline">
+                            Reset Controls
+                        </button>
+                    </div>
+
+                    <!-- Connection Status & Data Logging Toggle -->
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex flex-col justify-between">
+                            <span class="text-[11px] font-medium text-slate-500">Connection</span>
+                            <div class="flex items-center gap-1.5 mt-1">
+                                <span id="ctrl-conn-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                                <span id="ctrl-conn-label" class="text-xs font-bold text-slate-800">Online</span>
+                            </div>
+                        </div>
+                        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex items-center justify-between">
+                            <label for="toggle-logging" class="text-[11px] font-medium text-slate-700 cursor-pointer">Data<br>Logging</label>
+                            <input id="toggle-logging" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-umBlue focus:ring-blue-500 cursor-pointer">
+                        </div>
+                    </div>
+
+                    <!-- Electronic Load Slider (0.0 – 1.2 A/cm², linked to Target i) -->
+                    <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1.5">
+                        <div class="flex justify-between items-center text-xs">
+                            <label for="ctrl-load" class="font-medium text-slate-700">Electronic Load (i)</label>
+                            <span class="font-mono font-semibold text-umBlue bg-white px-1.5 py-0.5 rounded border border-slate-200"><span id="val-ctrl-load">0.60</span> A/cm²</span>
+                        </div>
+                        <input id="ctrl-load" type="range" min="0.0" max="1.2" step="0.02" value="0.60" class="w-full cursor-pointer">
+                        <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                            <span>0.0</span><span>Ohmic (0.2–0.8)</span><span>1.2</span>
+                        </div>
+                    </div>
+
+                    <!-- H2 Supply Pressure Slider -->
+                    <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1.5">
+                        <div class="flex justify-between items-center text-xs">
+                            <label for="ctrl-pressure" class="font-medium text-slate-700">H₂ Supply Pressure</label>
+                            <span class="font-mono font-semibold text-sky-700 bg-white px-1.5 py-0.5 rounded border border-slate-200"><span id="val-ctrl-pressure">0.16</span> MPa</span>
+                        </div>
+                        <input id="ctrl-pressure" type="range" min="0.10" max="0.25" step="0.01" value="0.16" class="w-full cursor-pointer">
+                        <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                            <span>0.10</span><span class="text-amber-600">Min: 0.12</span><span>0.25</span>
+                        </div>
+                    </div>
+
+                    <!-- Manifold Mass Flow Rate Slider -->
+                    <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1.5">
+                        <div class="flex justify-between items-center text-xs">
+                            <label for="ctrl-flow" class="font-medium text-slate-700">Manifold Mass Flow</label>
+                            <span class="font-mono font-semibold text-emerald-700 bg-white px-1.5 py-0.5 rounded border border-slate-200"><span id="val-ctrl-flow">1.0</span> L/min</span>
+                        </div>
+                        <input id="ctrl-flow" type="range" min="0.5" max="5.0" step="0.1" value="1.0" class="w-full cursor-pointer">
+                        <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                            <span>0.5 L/min</span><span>Nominal: 1.0</span><span>5.0 L/min</span>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </div>
+
+        <!-- Recorded Test Run Parameters Table -->
+        <section id="section-table" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Recorded Test Run Parameters</h2>
+                    <p id="table-subtitle" class="text-xs text-slate-500">Showing active dataset: Run 01 – Baseline (Optimal 75°C)</p>
+                </div>
+                <input id="table-search" type="text" placeholder="Filter by time or value..." class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white w-48">
+            </div>
+
+            <div class="overflow-x-auto max-h-80 overflow-y-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200 sticky top-0">
+                        <tr>
+                            <th class="py-2.5 px-4">Time (s)</th>
+                            <th class="py-2.5 px-4">Current Density (A/cm²)</th>
+                            <th class="py-2.5 px-4">Exp. Voltage (V)</th>
+                            <th class="py-2.5 px-4">Sim. Voltage (V)</th>
+                            <th class="py-2.5 px-4">% Error</th>
+                            <th class="py-2.5 px-4">Temp (°C)</th>
+                            <th class="py-2.5 px-4">H₂ Pressure (MPa)</th>
+                            <th class="py-2.5 px-4">Mass Flow (L/min)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="data-table-body" class="divide-y divide-slate-100 text-xs font-mono">
+                        <!-- Dynamically rendered via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // ============================================================
+        // 1. MULTI-RUN DATASETS (Aligned with Harprit, 2025)
+        // ============================================================
+        const RUN_DATASETS = {
+            run01: {
+                name: 'Run 01 – Baseline (Optimal 75°C)',
+                sourceLabel: 'Simulated Dataset (Not Live Rig)',
+                rows: [
+                    { time: 0,   i: 0.00, v_exp: 0.962, v_sim: 0.980, temp: 68, pressure: 0.16, flow: 0.85 },
+                    { time: 20,  i: 0.10, v_exp: 0.782, v_sim: 0.805, temp: 70, pressure: 0.16, flow: 0.92 },
+                    { time: 40,  i: 0.20, v_exp: 0.719, v_sim: 0.742, temp: 72, pressure: 0.16, flow: 0.98 },
+                    { time: 60,  i: 0.40, v_exp: 0.642, v_sim: 0.665, temp: 74, pressure: 0.16, flow: 1.00 },
+                    { time: 80,  i: 0.60, v_exp: 0.584, v_sim: 0.600, temp: 76, pressure: 0.16, flow: 1.00 },
+                    { time: 100, i: 0.60, v_exp: 0.581, v_sim: 0.600, temp: 77, pressure: 0.16, flow: 0.98 },
+                    { time: 120, i: 0.80, v_exp: 0.508, v_sim: 0.532, temp: 78, pressure: 0.16, flow: 1.05 },
+                    { time: 140, i: 0.80, v_exp: 0.510, v_sim: 0.532, temp: 78, pressure: 0.16, flow: 1.04 },
+                    { time: 160, i: 1.00, v_exp: 0.388, v_sim: 0.428, temp: 79, pressure: 0.16, flow: 1.10 },
+                    { time: 180, i: 1.00, v_exp: 0.390, v_sim: 0.428, temp: 78, pressure: 0.16, flow: 1.08 },
+                    { time: 200, i: 1.20, v_exp: 0.180, v_sim: 0.215, temp: 77, pressure: 0.16, flow: 1.12 },
+                    { time: 220, i: 1.20, v_exp: 0.182, v_sim: 0.215, temp: 78, pressure: 0.16, flow: 1.10 },
+                    { time: 240, i: 0.60, v_exp: 0.583, v_sim: 0.600, temp: 78, pressure: 0.16, flow: 1.02 },
+                    { time: 260, i: 0.60, v_exp: 0.584, v_sim: 0.600, temp: 77, pressure: 0.16, flow: 1.00 }
+                ],
+                alerts: [
+                    {
+                        id: 1,
+                        severity: 'info',
+                        title: 'Nominal operation within thermal target',
+                        time: 't = 160s',
+                        detail: 'Peak stack temp stabilized at 79°C (below 80°C limit).',
+                        windowStart: 140,
+                        windowEnd: 180
+                    }
+                ]
+            },
+            run02: {
+                name: 'Run 02 – Thermal Spike (>80°C)',
+                sourceLabel: 'Simulated Dataset (Not Live Rig)',
+                rows: [
+                    { time: 0,   i: 0.00, v_exp: 0.960, v_sim: 0.980, temp: 70, pressure: 0.16, flow: 0.90 },
+                    { time: 20,  i: 0.10, v_exp: 0.780, v_sim: 0.805, temp: 73, pressure: 0.16, flow: 0.95 },
+                    { time: 40,  i: 0.20, v_exp: 0.715, v_sim: 0.742, temp: 76, pressure: 0.16, flow: 1.00 },
+                    { time: 60,  i: 0.40, v_exp: 0.635, v_sim: 0.665, temp: 83, pressure: 0.16, flow: 1.08 },
+                    { time: 80,  i: 0.60, v_exp: 0.570, v_sim: 0.600, temp: 86, pressure: 0.15, flow: 1.15 },
+                    { time: 100, i: 0.60, v_exp: 0.568, v_sim: 0.600, temp: 84, pressure: 0.15, flow: 1.12 },
+                    { time: 120, i: 0.80, v_exp: 0.495, v_sim: 0.532, temp: 80, pressure: 0.16, flow: 1.05 },
+                    { time: 140, i: 0.80, v_exp: 0.502, v_sim: 0.532, temp: 78, pressure: 0.16, flow: 1.02 },
+                    { time: 160, i: 1.00, v_exp: 0.378, v_sim: 0.428, temp: 79, pressure: 0.16, flow: 1.08 },
+                    { time: 180, i: 1.00, v_exp: 0.380, v_sim: 0.428, temp: 81, pressure: 0.16, flow: 1.10 },
+                    { time: 200, i: 1.20, v_exp: 0.172, v_sim: 0.215, temp: 82, pressure: 0.16, flow: 1.12 },
+                    { time: 220, i: 1.20, v_exp: 0.175, v_sim: 0.215, temp: 79, pressure: 0.16, flow: 1.05 },
+                    { time: 240, i: 0.60, v_exp: 0.579, v_sim: 0.600, temp: 77, pressure: 0.16, flow: 1.00 },
+                    { time: 260, i: 0.60, v_exp: 0.582, v_sim: 0.600, temp: 76, pressure: 0.16, flow: 1.00 }
+                ],
+                alerts: [
+                    {
+                        id: 101,
+                        severity: 'critical',
+                        title: 'Thermal spike exceeding 80°C limit',
+                        time: 't = 80s',
+                        detail: 'Stack temp reached 86°C during step load transition.',
+                        windowStart: 60,
+                        windowEnd: 120
+                    },
+                    {
+                        id: 102,
+                        severity: 'warning',
+                        title: 'Secondary thermal rise above threshold',
+                        time: 't = 200s',
+                        detail: 'Temp hit 82°C at high current density (1.20 A/cm²).',
+                        windowStart: 180,
+                        windowEnd: 220
+                    }
+                ]
+            },
+            run03: {
+                name: 'Run 03 – Pressure Drop (<0.12 MPa)',
+                sourceLabel: 'Simulated Dataset (Not Live Rig)',
+                rows: [
+                    { time: 0,   i: 0.00, v_exp: 0.962, v_sim: 0.980, temp: 70, pressure: 0.16, flow: 0.90 },
+                    { time: 20,  i: 0.10, v_exp: 0.782, v_sim: 0.805, temp: 72, pressure: 0.16, flow: 0.95 },
+                    { time: 40,  i: 0.20, v_exp: 0.718, v_sim: 0.742, temp: 73, pressure: 0.16, flow: 0.98 },
+                    { time: 60,  i: 0.40, v_exp: 0.640, v_sim: 0.665, temp: 74, pressure: 0.16, flow: 1.00 },
+                    { time: 80,  i: 0.60, v_exp: 0.580, v_sim: 0.600, temp: 75, pressure: 0.15, flow: 0.96 },
+                    { time: 100, i: 0.60, v_exp: 0.562, v_sim: 0.600, temp: 76, pressure: 0.14, flow: 0.90 },
+                    { time: 120, i: 0.80, v_exp: 0.480, v_sim: 0.532, temp: 77, pressure: 0.11, flow: 0.65 },
+                    { time: 140, i: 0.80, v_exp: 0.465, v_sim: 0.532, temp: 77, pressure: 0.10, flow: 0.58 },
+                    { time: 160, i: 1.00, v_exp: 0.340, v_sim: 0.428, temp: 78, pressure: 0.11, flow: 0.62 },
+                    { time: 180, i: 1.00, v_exp: 0.355, v_sim: 0.428, temp: 77, pressure: 0.13, flow: 0.78 },
+                    { time: 200, i: 1.20, v_exp: 0.165, v_sim: 0.215, temp: 76, pressure: 0.15, flow: 0.92 },
+                    { time: 220, i: 1.20, v_exp: 0.178, v_sim: 0.215, temp: 76, pressure: 0.16, flow: 1.00 },
+                    { time: 240, i: 0.60, v_exp: 0.582, v_sim: 0.600, temp: 75, pressure: 0.16, flow: 1.00 },
+                    { time: 260, i: 0.60, v_exp: 0.584, v_sim: 0.600, temp: 75, pressure: 0.16, flow: 1.00 }
+                ],
+                alerts: [
+                    {
+                        id: 201,
+                        severity: 'critical',
+                        title: 'Critical H₂ pressure drop detected',
+                        time: 't = 140s',
+                        detail: 'Manifold pressure dipped to 0.10 MPa (below 0.12 MPa min).',
+                        windowStart: 120,
+                        windowEnd: 180
+                    },
+                    {
+                        id: 202,
+                        severity: 'warning',
+                        title: 'Mass flow starvation risk',
+                        time: 't = 140s',
+                        detail: 'Flow dropped to 0.58 L/min during pressure transient.',
+                        windowStart: 120,
+                        windowEnd: 160
+                    }
+                ]
+            }
+        };
+
+        // App State
+        let state = {
+            activeRunKey: 'run01',
+            activeDataset: JSON.parse(JSON.stringify(RUN_DATASETS.run01)),
+            targetI: 0.60,
+            pressure: 0.16,
+            flow: 1.0,
+            temp: 75,
+            loggingEnabled: true,
+            showSimOverlay: true,
+            replayTimer: null,
+            replayIndex: null
+        };
+
+        let polarizationChart, transientChart;
+
+        // ============================================================
+        // 2. UTILITY FUNCTIONS & TOAST FEEDBACK
+        // ============================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                info: 'bg-slate-900 text-white border-slate-700',
+                success: 'bg-emerald-700 text-white border-emerald-600',
+                warning: 'bg-amber-600 text-white border-amber-500',
+                error: 'bg-red-700 text-white border-red-600'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-4 py-2.5 rounded-lg shadow-lg border text-xs font-medium flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(6px)';
+                setTimeout(() => el.remove(), 300);
+            }, 3200);
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('live-timestamp').textContent = 'Updated: ' + now.toLocaleTimeString('en-GB');
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        function getSortedCurvePoints() {
+            const map = new Map();
+            state.activeDataset.rows.forEach(r => {
+                const key = Number(r.i).toFixed(2);
+                if (!map.has(key)) map.set(key, { i: r.i, v_exp: r.v_exp, v_sim: r.v_sim });
+            });
+            return Array.from(map.values()).sort((a, b) => a.i - b.i);
+        }
+
+        function interpolateCurve(iVal) {
+            const pts = getSortedCurvePoints();
+            if (pts.length === 0) return { exp: 0, sim: 0, region: 'Ohmic' };
+            if (iVal <= pts[0].i) return { exp: pts[0].v_exp, sim: pts[0].v_sim, region: getRegion(iVal) };
+            for (let k = 0; k < pts.length - 1; k++) {
+                const p1 = pts[k], p2 = pts[k + 1];
+                if (iVal >= p1.i && iVal <= p2.i) {
+                    const span = p2.i - p1.i || 1;
+                    const t = (iVal - p1.i) / span;
+                    return {
+                        exp: p1.v_exp + t * (p2.v_exp - p1.v_exp),
+                        sim: p1.v_sim + t * (p2.v_sim - p1.v_sim),
+                        region: getRegion(iVal)
+                    };
+                }
+            }
+            const last = pts[pts.length - 1];
+            return { exp: last.v_exp, sim: last.v_sim, region: getRegion(iVal) };
+        }
+
+        function getRegion(iVal) {
+            if (iVal <= 0.2) return 'Activation';
+            if (iVal <= 0.8) return 'Ohmic';
+            return 'Concentration';
+        }
+
+        // ============================================================
+        // 3. CHART.JS INITIALIZATION & UPDATES
+        // ============================================================
+        function initCharts() {
+            const polCtx = document.getElementById('polarizationChart').getContext('2d');
+            polarizationChart = new Chart(polCtx, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        {
+                            label: 'Experimental Data (Lab Rig)',
+                            data: [],
+                            borderColor: '#1d4ed8',
+                            backgroundColor: 'rgba(29, 78, 216, 0.1)',
+                            borderWidth: 2.5,
+                            pointRadius: 3.5,
+                            tension: 0.35
+                        },
+                        {
+                            label: 'Simulated (Harprit, 2025)',
+                            data: [],
+                            borderColor: '#d97706',
+                            backgroundColor: 'rgba(217, 119, 6, 0.1)',
+                            borderWidth: 2.5,
+                            borderDash: [6, 4],
+                            pointRadius: 3.5,
+                            tension: 0.35
+                        },
+                        {
+                            label: 'Active Target Point',
+                            data: [],
+                            borderColor: '#0f172a',
+                            backgroundColor: '#ef4444',
+                            pointRadius: 7,
+                            pointHoverRadius: 9,
+                            showLine: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'nearest', intersect: false },
+                    scales: {
+                        x: {
+                            type: 'linear', min: 0, max: 1.2,
+                            title: { display: true, text: 'Current Density (A/cm²)', font: { weight: '600' } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        y: {
+                            min: 0.1, max: 1.1,
+                            title: { display: true, text: 'Cell Voltage (V)', font: { weight: '600' } },
+                            grid: { color: '#f1f5f9' }
+                        }
+                    },
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    const x = ctx.parsed.x.toFixed(2);
+                                    const y = ctx.parsed.y.toFixed(3);
+                                    const pt = interpolateCurve(ctx.parsed.x);
+                                    const err = pt.sim ? (((pt.exp - pt.sim) / pt.sim) * 100).toFixed(2) : '0.00';
+                                    return `${ctx.dataset.label}: ${y} V @ ${x} A/cm² (Error: ${err}%)`;
+                                }
+                            }
+                        },
+                        annotation: {
+                            annotations: {
+                                zone1: { type: 'line', xMin: 0.2, xMax: 0.2, borderColor: '#cbd5e1', borderDash: [4, 4], borderWidth: 1.5 },
+                                zone2: { type: 'line', xMin: 0.8, xMax: 0.8, borderColor: '#cbd5e1', borderDash: [4, 4], borderWidth: 1.5 }
+                            }
+                        }
+                    }
+                }
+            });
+
+            const trCtx = document.getElementById('transientChart').getContext('2d');
+            transientChart = new Chart(trCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: 'Stack Temp (°C)',
+                            data: [],
+                            borderColor: '#ea580c',
+                            backgroundColor: '#ea580c',
+                            yAxisID: 'yTemp',
+                            tension: 0.3,
+                            borderWidth: 2,
+                            pointRadius: 2.5
+                        },
+                        {
+                            label: 'H₂ Pressure (MPa)',
+                            data: [],
+                            borderColor: '#0284c7',
+                            backgroundColor: '#0284c7',
+                            yAxisID: 'yPress',
+                            tension: 0.3,
+                            borderWidth: 2,
+                            pointRadius: 2.5
+                        },
+                        {
+                            label: 'Mass Flow (L/min)',
+                            data: [],
+                            borderColor: '#059669',
+                            backgroundColor: '#059669',
+                            yAxisID: 'yFlow',
+                            borderDash: [4, 3],
+                            tension: 0.3,
+                            borderWidth: 2,
+                            pointRadius: 2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'Time (seconds)', font: { weight: '600' } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        yTemp: {
+                            type: 'linear', position: 'left', min: 55, max: 95,
+                            title: { display: true, text: 'Temp (°C)', color: '#ea580c', font: { weight: '600' } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        yPress: {
+                            type: 'linear', position: 'right', min: 0.05, max: 0.25,
+                            title: { display: true, text: 'Pressure (MPa)', color: '#0284c7', font: { weight: '600' } },
+                            grid: { drawOnChartArea: false }
+                        },
+                        yFlow: {
+                            type: 'linear', display: false, min: 0, max: 5.0
+                        }
+                    },
+                    plugins: {
+                        annotation: {
+                            annotations: {
+                                thermalLimit: {
+                                    type: 'line', yScaleID: 'yTemp', yMin: 80, yMax: 80,
+                                    borderColor: '#dc2626', borderWidth: 1.5, borderDash: [5, 5],
+                                    label: { display: true, content: '80°C Limit', position: 'end', backgroundColor: 'rgba(220,38,38,0.9)', color: '#fff', font: { size: 10 } }
+                                },
+                                pressMin: {
+                                    type: 'line', yScaleID: 'yPress', yMin: 0.12, yMax: 0.12,
+                                    borderColor: '#0284c7', borderWidth: 1.5, borderDash: [3, 3],
+                                    label: { display: true, content: '0.12 MPa Min', position: 'start', backgroundColor: 'rgba(2,132,199,0.9)', color: '#fff', font: { size: 10 } }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function refreshAllCharts(limitRows = null) {
+            const pts = getSortedCurvePoints();
+            polarizationChart.data.datasets[0].data = pts.map(p => ({ x: p.i, y: p.v_exp }));
+            polarizationChart.data.datasets[1].data = pts.map(p => ({ x: p.i, y: p.v_sim }));
+            polarizationChart.setDatasetVisibility(1, state.showSimOverlay);
+            updateKPIsAndPoint();
+            polarizationChart.update('none');
+
+            const rows = limitRows !== null ? state.activeDataset.rows.slice(0, limitRows) : state.activeDataset.rows;
+            transientChart.data.labels = rows.map(r => r.time);
+            transientChart.data.datasets[0].data = rows.map(r => r.temp);
+            transientChart.data.datasets[1].data = rows.map(r => r.pressure);
+            transientChart.data.datasets[2].data = rows.map(r => r.flow);
+            transientChart.update('none');
+        }
+
+        // ============================================================
+        // 4. UI UPDATERS (KPIs, Alerts, Controls Sync, Table)
+        // ============================================================
+        function updateKPIsAndPoint() {
+            const pt = interpolateCurve(state.targetI);
+            const pressFactor = (state.pressure - 0.16) * 0.15;
+            const flowFactor = (state.flow - 1.0) * 0.01;
+            const expV = Math.max(0.05, pt.exp + pressFactor + flowFactor);
+            const errPct = pt.sim ? ((expV - pt.sim) / pt.sim) * 100 : 0;
+
+            // Sync sliders & badges
+            document.getElementById('target-i-slider').value = state.targetI.toFixed(2);
+            document.getElementById('target-i-badge').textContent = `${state.targetI.toFixed(2)} A/cm²`;
+            document.getElementById('ctrl-load').value = state.targetI.toFixed(2);
+            document.getElementById('val-ctrl-load').textContent = state.targetI.toFixed(2);
+            document.getElementById('ctrl-pressure').value = state.pressure.toFixed(2);
+            document.getElementById('val-ctrl-pressure').textContent = state.pressure.toFixed(2);
+            document.getElementById('ctrl-flow').value = state.flow.toFixed(1);
+            document.getElementById('val-ctrl-flow').textContent = state.flow.toFixed(1);
+
+            // Interpolated readout bar
+            document.getElementById('interp-exp').textContent = `${expV.toFixed(3)} V`;
+            document.getElementById('interp-sim').textContent = `${pt.sim.toFixed(3)} V`;
+            document.getElementById('interp-err').textContent = `${errPct >= 0 ? '+' : ''}${errPct.toFixed(2)}%`;
+
+            // KPI cards
+            document.getElementById('kpi-voltage').textContent = expV.toFixed(3);
+            document.getElementById('kpi-error').textContent = `${errPct >= 0 ? '+' : ''}${errPct.toFixed(2)}%`;
+            document.getElementById('kpi-current').textContent = state.targetI.toFixed(2);
+            document.getElementById('kpi-region').textContent = `${pt.region} Loss Zone`;
+            document.getElementById('kpi-temp').textContent = Math.round(state.temp);
+            document.getElementById('kpi-pressure').textContent = state.pressure.toFixed(2);
+
+            // Temp warning badge
+            const tempBadge = document.getElementById('kpi-temp-badge');
+            const tempCard = document.getElementById('kpi-temp-card');
+            if (state.temp > 80) {
+                tempBadge.textContent = 'Thermal Spike';
+                tempBadge.className = 'font-medium text-red-700 bg-red-100 px-1.5 py-0.5 rounded';
+                tempCard.classList.add('border-red-400', 'bg-red-50/30');
+            } else {
+                tempBadge.textContent = 'Optimal';
+                tempBadge.className = 'font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded';
+                tempCard.classList.remove('border-red-400', 'bg-red-50/30');
+            }
+
+            // Pressure warning badge
+            const pressBadge = document.getElementById('kpi-pressure-badge');
+            const pressCard = document.getElementById('kpi-pressure-card');
+            if (state.pressure < 0.12) {
+                pressBadge.textContent = 'Low Pressure';
+                pressBadge.className = 'font-medium text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded';
+                pressCard.classList.add('border-amber-400', 'bg-amber-50/30');
+            } else {
+                pressBadge.textContent = 'Nominal';
+                pressBadge.className = 'font-medium text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded';
+                pressCard.classList.remove('border-amber-400', 'bg-amber-50/30');
+            }
+
+            if (polarizationChart) {
+                polarizationChart.data.datasets[2].data = [{ x: state.targetI, y: expV }];
+                polarizationChart.update('none');
+            }
+        }
+
+        function renderAlerts(filterText = '') {
+            const list = document.getElementById('alert-list');
+            const alerts = state.activeDataset.alerts || [];
+            document.getElementById('alert-count-badge').textContent = `${alerts.length} Active`;
+
+            const filtered = alerts.filter(a =>
+                a.title.toLowerCase().includes(filterText.toLowerCase()) ||
+                a.detail.toLowerCase().includes(filterText.toLowerCase())
+            );
+
+            if (filtered.length === 0) {
+                list.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">No matching alerts.</p>`;
+                return;
+            }
+
+            list.innerHTML = filtered.map(alert => {
+                const cardClass = alert.severity === 'critical'
+                    ? 'bg-red-50 border-red-200 hover:border-red-400'
+                    : alert.severity === 'warning'
+                    ? 'bg-amber-50 border-amber-200 hover:border-amber-400'
+                    : 'bg-blue-50 border-blue-200 hover:border-blue-400';
+                const dotColor = alert.severity === 'critical' ? 'bg-red-600' : alert.severity === 'warning' ? 'bg-amber-500' : 'bg-blue-600';
+
+                return `
+                    <button type="button" data-alert-id="${alert.id}" class="alert-item w-full text-left p-2.5 rounded-lg border ${cardClass} transition-all shadow-sm">
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-900 leading-snug">
+                                <span class="w-2 h-2 rounded-full shrink-0 ${dotColor}"></span>
+                                ${alert.title}
+                            </span>
+                            <span class="text-[10px] font-mono font-semibold text-slate-600 bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0">${alert.time}</span>
+                        </div>
+                        <p class="mt-1 text-[11px] text-slate-600 pl-3.5">${alert.detail}</p>
+                        <p class="mt-1 text-[10px] text-slate-400 font-mono pl-3.5">${state.activeDataset.name}</p>
+                    </button>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.alert-item').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = Number(btn.getAttribute('data-alert-id'));
+                    const alert = alerts.find(a => a.id === id);
+                    if (alert) highlightTransientWindow(alert.windowStart, alert.windowEnd, alert.title);
+                });
+            });
+        }
+
+        function highlightTransientWindow(startSec, endSec, label) {
+            const labels = transientChart.data.labels;
+            let startIdx = labels.findIndex(t => t >= startSec);
+            let endIdx = labels.findIndex(t => t >= endSec);
+            if (startIdx < 0) startIdx = 0;
+            if (endIdx < 0) endIdx = labels.length - 1;
+
+            transientChart.options.plugins.annotation.annotations.activeZone = {
+                type: 'box',
+                xMin: startIdx,
+                xMax: endIdx,
+                backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                borderColor: 'rgba(220, 38, 38, 0.5)',
+                borderWidth: 1,
+                label: { display: true, content: label, position: 'start', color: '#991b1b', font: { size: 10, weight: 'bold' } }
+            };
+            transientChart.update();
+            document.getElementById('section-transient').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            showToast(`Highlighted window (${startSec}s – ${endSec}s)`, 'warning');
+        }
+
+        function renderDataTable(filterText = '') {
+            document.getElementById('table-subtitle').textContent = `Showing active dataset: ${state.activeDataset.name}`;
+            const tbody = document.getElementById('data-table-body');
+            const rows = state.activeDataset.rows.filter(r =>
+                String(r.time).includes(filterText) ||
+                String(r.i).includes(filterText) ||
+                String(r.temp).includes(filterText)
+            );
+            tbody.innerHTML = rows.map(r => {
+                const err = r.v_sim ? (((r.v_exp - r.v_sim) / r.v_sim) * 100).toFixed(2) : '0.00';
+                return `
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="py-2 px-4 font-semibold text-slate-800">${r.time}</td>
+                        <td class="py-2 px-4">${Number(r.i).toFixed(2)}</td>
+                        <td class="py-2 px-4 text-blue-700">${Number(r.v_exp).toFixed(3)}</td>
+                        <td class="py-2 px-4 text-amber-700">${Number(r.v_sim).toFixed(3)}</td>
+                        <td class="py-2 px-4 ${Math.abs(err) > 5 ? 'text-red-600 font-semibold' : 'text-slate-600'}">${err}%</td>
+                        <td class="py-2 px-4 ${r.temp > 80 ? 'text-red-600 font-semibold' : 'text-slate-700'}">${r.temp}</td>
+                        <td class="py-2 px-4 ${r.pressure < 0.12 ? 'text-amber-700 font-semibold' : 'text-slate-700'}">${Number(r.pressure).toFixed(2)}</td>
+                        <td class="py-2 px-4 text-slate-700">${Number(r.flow).toFixed(2)}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function loadRun(runKey) {
+            stopReplay();
+            state.activeRunKey = runKey;
+            state.activeDataset = JSON.parse(JSON.stringify(RUN_DATASETS[runKey]));
+            const peakRow = state.activeDataset.rows.reduce((max, r) => r.temp > max.temp ? r : max, state.activeDataset.rows[0]);
+            state.temp = peakRow.temp;
+            state.pressure = state.activeDataset.rows[Math.floor(state.activeDataset.rows.length / 2)].pressure;
+            state.flow = state.activeDataset.rows[Math.floor(state.activeDataset.rows.length / 2)].flow;
+
+            document.getElementById('data-source-badge').textContent = state.activeDataset.sourceLabel;
+            delete transientChart.options.plugins.annotation.annotations.activeZone;
+            refreshAllCharts();
+            renderAlerts(document.getElementById('alert-search').value);
+            renderDataTable(document.getElementById('table-search').value);
+            showToast(`Loaded ${state.activeDataset.name}`, 'info');
+        }
+
+        // ============================================================
+        // 5. REPLAY MODE & CSV HANDLERS
+        // ============================================================
+        function stopReplay() {
+            if (state.replayTimer) {
+                clearInterval(state.replayTimer);
+                state.replayTimer = null;
+            }
+        }
+
+        function startReplay() {
+            if (state.replayTimer) return;
+            if (state.replayIndex === null || state.replayIndex >= state.activeDataset.rows.length) {
+                state.replayIndex = 1;
+            }
+            showToast('Replay Mode started', 'info');
+            state.replayTimer = setInterval(() => {
+                if (state.replayIndex > state.activeDataset.rows.length) {
+                    stopReplay();
+                    showToast('Replay complete', 'success');
+                    return;
+                }
+                const currRow = state.activeDataset.rows[state.replayIndex - 1];
+                state.temp = currRow.temp;
+                state.pressure = currRow.pressure;
+                state.flow = currRow.flow;
+                refreshAllCharts(state.replayIndex);
+                state.replayIndex++;
+            }, 600);
+        }
+
+        function downloadSampleCSV() {
+            const csv = [
+                'time,current_density,v_exp,v_sim,temp,pressure,flow',
+                '0,0.00,0.962,0.980,68,0.16,0.85',
+                '20,0.20,0.719,0.742,72,0.16,0.98',
+                '40,0.40,0.642,0.665,75,0.16,1.00',
+                '60,0.60,0.584,0.600,82,0.15,1.05',
+                '80,0.80,0.508,0.532,79,0.11,0.62',
+                '100,1.00,0.388,0.428,77,0.16,1.10',
+                '120,1.20,0.180,0.215,76,0.16,1.12'
+            ].join('\n');
+            triggerDownload(csv, 'PEMFC_Sample_Template.csv');
+            showToast('Sample CSV template downloaded', 'success');
+        }
+
+        function exportActiveCSV() {
+            const headers = ['time,current_density,v_exp,v_sim,temp,pressure,flow'];
+            const lines = state.activeDataset.rows.map(r =>
+                [r.time, r.i, r.v_exp, r.v_sim, r.temp, r.pressure, r.flow].join(',')
+            );
+            const filename = `${state.activeDataset.name.replace(/[^a-z0-9]/gi, '_')}.csv`;
+            triggerDownload(headers.concat(lines).join('\n'), filename);
+            showToast('Active dataset exported to CSV', 'success');
+        }
+
+        function triggerDownload(content, filename) {
+            const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function handleCSVUpload(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result.trim();
+                const lines = text.split(/\r?\n/).filter(Boolean);
+                if (lines.length < 2) {
+                    showToast('CSV Error: File is empty or missing data rows.', 'error');
+                    return;
+                }
+                const requiredCols = ['time', 'current_density', 'v_exp', 'v_sim', 'temp', 'pressure', 'flow'];
+                const headerCols = lines[0].split(',').map(h => h.trim().toLowerCase());
+                const missing = requiredCols.filter(c => !headerCols.includes(c));
+                if (missing.length > 0) {
+                    showToast(`CSV Error: Missing columns: ${missing.join(', ')}`, 'error');
+                    return;
+                }
+                const idx = Object.fromEntries(requiredCols.map(c => [c, headerCols.indexOf(c)]));
+                const parsedRows = [];
+                const generatedAlerts = [];
+                for (let r = 1; r < lines.length; r++) {
+                    const cols = lines[r].split(',');
+                    const row = {
+                        time: parseFloat(cols[idx.time]),
+                        i: parseFloat(cols[idx.current_density]),
+                        v_exp: parseFloat(cols[idx.v_exp]),
+                        v_sim: parseFloat(cols[idx.v_sim]),
+                        temp: parseFloat(cols[idx.temp]),
+                        pressure: parseFloat(cols[idx.pressure]),
+                        flow: parseFloat(cols[idx.flow])
+                    };
+                    if (Object.values(row).some(Number.isNaN)) continue;
+                    parsedRows.push(row);
+                    if (row.temp > 80) {
+                        generatedAlerts.push({
+                            id: 300 + r, severity: 'critical',
+                            title: `Thermal spike (${row.temp}°C)`, time: `t = ${row.time}s`,
+                            detail: 'Uploaded dataset exceeded 80°C safety threshold.',
+                            windowStart: Math.max(0, row.time - 10), windowEnd: row.time + 10
+                        });
+                    }
+                    if (row.pressure < 0.12) {
+                        generatedAlerts.push({
+                            id: 400 + r, severity: 'warning',
+                            title: `Low H₂ pressure (${row.pressure} MPa)`, time: `t = ${row.time}s`,
+                            detail: 'Uploaded dataset dipped below 0.12 MPa minimum.',
+                            windowStart: Math.max(0, row.time - 10), windowEnd: row.time + 10
+                        });
+                    }
+                }
+                if (parsedRows.length === 0) {
+                    showToast('CSV Error: No valid numeric rows found.', 'error');
+                    return;
+                }
+                stopReplay();
+                state.activeDataset = {
+                    name: `Uploaded: ${file.name}`,
+                    sourceLabel: 'Uploaded CSV Dataset',
+                    rows: parsedRows,
+                    alerts: generatedAlerts.length > 0 ? generatedAlerts : [{
+                        id: 500, severity: 'info', title: 'No threshold anomalies detected',
+                        time: `t = ${parsedRows[0].time}s`, detail: 'All uploaded rows are within safe limits.',
+                        windowStart: parsedRows[0].time, windowEnd: parsedRows[parsedRows.length - 1].time
+                    }]
+                };
+                document.getElementById('data-source-badge').textContent = state.activeDataset.sourceLabel;
+                refreshAllCharts();
+                renderAlerts();
+                renderDataTable();
+                showToast(`Loaded ${parsedRows.length} rows from ${file.name}`, 'success');
+            };
+            reader.readAsText(file);
+        }
+
+        // ============================================================
+        // 6. EVENT LISTENERS
+        // ============================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            initCharts();
+            refreshAllCharts();
+            renderAlerts();
+            renderDataTable();
+
+            // Run Selector
+            document.getElementById('run-selector').addEventListener('change', (e) => loadRun(e.target.value));
+
+            // CSV Buttons
+            document.getElementById('btn-upload-csv').addEventListener('click', () => document.getElementById('csv-upload-input').click());
+            document.getElementById('csv-upload-input').addEventListener('change', (e) => {
+                if (e.target.files[0]) handleCSVUpload(e.target.files[0]);
+                e.target.value = '';
+            });
+            document.getElementById('btn-download-sample').addEventListener('click', downloadSampleCSV);
+            document.getElementById('btn-export-csv').addEventListener('click', exportActiveCSV);
+
+            // Overlay Toggle
+            document.getElementById('toggle-sim-overlay').addEventListener('change', (e) => {
+                state.showSimOverlay = e.target.checked;
+                polarizationChart.setDatasetVisibility(1, state.showSimOverlay);
+                polarizationChart.update();
+            });
+
+            // Linked Current Density Sliders (Target i & System Controls Load)
+            const syncLoad = (val) => {
+                state.targetI = parseFloat(val);
+                updateKPIsAndPoint();
+            };
+            document.getElementById('target-i-slider').addEventListener('input', (e) => syncLoad(e.target.value));
+            document.getElementById('ctrl-load').addEventListener('input', (e) => syncLoad(e.target.value));
+
+            // System Controls: Pressure & Flow
+            document.getElementById('ctrl-pressure').addEventListener('input', (e) => {
+                state.pressure = parseFloat(e.target.value);
+                updateKPIsAndPoint();
+            });
+            document.getElementById('ctrl-flow').addEventListener('input', (e) => {
+                state.flow = parseFloat(e.target.value);
+                updateKPIsAndPoint();
+            });
+
+            // Data Logging Toggle
+            document.getElementById('toggle-logging').addEventListener('change', (e) => {
+                state.loggingEnabled = e.target.checked;
+                document.getElementById('ctrl-conn-label').textContent = state.loggingEnabled ? 'Online' : 'Paused';
+                document.getElementById('ctrl-conn-dot').className = state.loggingEnabled ? 'w-2.5 h-2.5 rounded-full bg-emerald-500' : 'w-2.5 h-2.5 rounded-full bg-amber-500';
+                document.getElementById('conn-text').textContent = state.loggingEnabled ? 'Test Rig: Connected' : 'Logging: Paused';
+                showToast(state.loggingEnabled ? 'Data logging resumed' : 'Data logging paused', 'info');
+            });
+
+            // Reset Controls
+            document.getElementById('btn-reset-controls').addEventListener('click', () => {
+                state.targetI = 0.60;
+                state.pressure = 0.16;
+                state.flow = 1.0;
+                state.temp = 75;
+                state.loggingEnabled = true;
+                document.getElementById('toggle-logging').checked = true;
+                document.getElementById('ctrl-conn-label').textContent = 'Online';
+                document.getElementById('ctrl-conn-dot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+                document.getElementById('conn-text').textContent = 'Test Rig: Connected';
+                updateKPIsAndPoint();
+                showToast('System controls reset to baseline defaults', 'info');
+            });
+
+            // Replay Controls
+            document.getElementById('btn-replay-play').addEventListener('click', startReplay);
+            document.getElementById('btn-replay-pause').addEventListener('click', () => {
+                stopReplay();
+                showToast('Replay paused', 'info');
+            });
+            document.getElementById('btn-replay-reset').addEventListener('click', () => {
+                stopReplay();
+                state.replayIndex = null;
+                refreshAllCharts();
+                showToast('Replay reset to full run', 'info');
+            });
+
+            // Clear Highlight
+            document.getElementById('btn-clear-highlight').addEventListener('click', () => {
+                delete transientChart.options.plugins.annotation.annotations.activeZone;
+                transientChart.update();
+                showToast('Highlight cleared', 'info');
+            });
+
+            // Search Inputs
+            document.getElementById('alert-search').addEventListener('input', (e) => renderAlerts(e.target.value));
+            document.getElementById('table-search').addEventListener('input', (e) => renderDataTable(e.target.value));
+        });
+    </script>
+</body>
+</html>
